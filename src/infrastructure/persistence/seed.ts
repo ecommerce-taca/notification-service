@@ -26,6 +26,11 @@ interface TemplateSeed {
 
 const TEMPLATE_SEEDS: TemplateSeed[] = [
   {
+    key: 'seller-bank-change-v1',
+    subject: 'Cập nhật tài khoản ngân hàng người bán',
+    body: 'Yêu cầu đổi tài khoản ngân hàng của bạn có trạng thái {{status}}. Nếu bạn không thực hiện yêu cầu này, hãy liên hệ hỗ trợ ngay.',
+  },
+  {
     key: 'order-success-v1',
     subject: 'Đặt hàng thành công',
     body: 'Cảm ơn {{display_name}}, đơn hàng {{order_code}} của bạn đã được xác nhận. Chúng tôi sẽ sớm xử lý và giao hàng.',

@@ -12,6 +12,7 @@ export const COMMAND_TYPES = [
   'PHONE_OTP_REQUESTED',
   'MESSAGE_RECEIVED',
   'REVIEW_REQUESTED',
+  'SELLER_BANK_CHANGE_UPDATED',
 ] as const;
 
 export const CommandTypeSchema = z.enum(COMMAND_TYPES);
@@ -131,6 +132,7 @@ export const COMMAND_CATEGORY: Record<(typeof COMMAND_TYPES)[number], Notificati
   PHONE_OTP_REQUESTED: NotificationCategory.SECURITY,
   MESSAGE_RECEIVED: NotificationCategory.CONVERSATION,
   REVIEW_REQUESTED: NotificationCategory.REVIEW,
+  SELLER_BANK_CHANGE_UPDATED: NotificationCategory.SECURITY,
 };
 
 export interface ExtractedRecipient {
