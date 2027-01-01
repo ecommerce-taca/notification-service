@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ShopRecipientRepositoryPort } from '../../domain/ports/shop-recipient.repository.port';
 import { AppConfigService } from '../../config/app-config';
 import { AppLogger } from '../../common/logging/app.logger';
 import { RequestContext } from '../../common/http/request-context';
@@ -60,6 +61,7 @@ export class NotificationConsumer {
     private readonly clock: Clock,
     private readonly config: AppConfigService,
     private readonly logger: AppLogger,
+    @Optional() private readonly shopRecipients?: ShopRecipientRepositoryPort,
   ) {}
 
   async handleCommand(command: NotificationCommand, meta: MessageMeta): Promise<void> {
@@ -95,6 +97,20 @@ export class NotificationConsumer {
     await this.runWithMeta(meta, async () => {
       if (await this.processedEventRepository.existsByEventId(event.event_id)) return;
 
+      if (event.event_type === 'shop.created') {
+        const shopId = event.payload.shop_id;
+        const ownerId = event.payload.owner_user_id;
+        const version = event.payload.version ?? 0;
+        if (typeof shopId !== 'string' || typeof ownerId !== 'string' ||
+            shopId.length > 64 || ownerId.length > 36 || !Number.isSafeInteger(version) || Number(version) < 0) {
+          throw new AppException(ErrorCode.NOTIFICATION_INVALID_INPUT);
+        }
+        if (!this.shopRecipients) throw new Error('Shop recipient repository unavailable');
+        await this.shopRecipients.upsertOwner(shopId, ownerId, Number(version));
+        await this.markProcessed(event.event_id, event.event_id);
+        return;
+      }
+
       const mapping = DOMAIN_EVENT_MAP[event.event_type];
       if (!mapping) {
         this.logger.debug('ignoring unmapped domain event', {
@@ -107,7 +123,14 @@ export class NotificationConsumer {
       }
 
       const template = await this.templateService.resolveByKey(mapping.template, LOCALE);
-      const recipient = extractRecipient(event.payload);
+      let recipient = extractRecipient(event.payload);
+      if (event.event_type === 'inventory.forecast.alert_raised') {
+        const shopId = event.payload.shop_id;
+        if (typeof shopId !== 'string') throw new AppException(ErrorCode.NOTIFICATION_INVALID_INPUT);
+        const owner = await this.shopRecipients?.findOwner(shopId);
+        if (!owner) throw new Error('Shop owner projection not yet available');
+        recipient = { userId: owner, email: null, usedFallback: false };
+      }
       if (recipient.usedFallback) {
         this.logger.warn('extractRecipient fallback used, payload không đúng field đã chốt', {
           event: 'consumer.recipient_fallback',

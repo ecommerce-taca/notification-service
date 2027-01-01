@@ -54,6 +54,13 @@ export interface EventMapping {
 
 // Ánh xạ domain event -> template/kênh/category (notification LLD §6.2).
 export const DOMAIN_EVENT_MAP: Record<string, EventMapping> = {
+  'inventory.forecast.alert_raised': {
+    template: 'inventory-forecast-v1',
+    category: NotificationCategory.SHOP,
+    channels: [Channel.IN_APP],
+    referenceType: ReferenceType.SHOP,
+    referenceKey: 'shop_id',
+  },
   'order.confirmed': {
     template: 'order-success-v1',
     category: NotificationCategory.ORDER,

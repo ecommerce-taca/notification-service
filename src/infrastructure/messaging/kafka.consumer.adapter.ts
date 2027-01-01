@@ -22,6 +22,7 @@ function isDomainEvent(value: unknown): value is Record<string, unknown> {
 @Injectable()
 export class KafkaConsumerAdapter implements OnModuleInit, OnModuleDestroy {
   private consumer: Consumer | null = null;
+  private shopConsumer: Consumer | null = null;
   private dlqProducer: Producer | null = null;
 
   constructor(
@@ -32,15 +33,25 @@ export class KafkaConsumerAdapter implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit(): Promise<void> {
     const kafkaConfig = this.config.config.kafka;
-    const topics = [kafkaConfig.commandTopic, ...kafkaConfig.domainEventTopics].filter(Boolean);
+    const topics = [...new Set([kafkaConfig.commandTopic, ...kafkaConfig.domainEventTopics,
+      'inventory.forecast.events.v1'].filter((topic) => Boolean(topic) && topic !== 'shop.events.v1'))];
 
     const kafka = new Kafka({ clientId: kafkaConfig.clientId, brokers: kafkaConfig.brokers });
     this.consumer = kafka.consumer({ groupId: kafkaConfig.groupId });
+    this.shopConsumer = kafka.consumer({ groupId: kafkaConfig.groupId + '-shop-recipients' });
     this.dlqProducer = kafka.producer();
 
     await this.dlqProducer.connect();
     await this.consumer.connect();
-    await this.consumer.subscribe({ topics, fromBeginning: false });
+    await this.shopConsumer.connect();
+    await this.shopConsumer.subscribe({ topics: ['shop.events.v1'], fromBeginning: true });
+    await this.shopConsumer.run({
+      autoCommit: false,
+      eachMessage: async ({ topic, partition, message }) => {
+        await this.handleMessage(topic, partition, message, this.shopConsumer!);
+      },
+    });
+    await this.consumer.subscribe({ topics, fromBeginning: true });
 
     await this.consumer.run({
       autoCommit: false,
@@ -52,10 +63,12 @@ export class KafkaConsumerAdapter implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     await this.consumer?.disconnect();
+    await this.shopConsumer?.disconnect();
     await this.dlqProducer?.disconnect();
   }
 
-  private async handleMessage(topic: string, partition: number, message: KafkaMessage): Promise<void> {
+  private async handleMessage(topic: string, partition: number, message: KafkaMessage,
+    consumer: Consumer = this.consumer!): Promise<void> {
     const meta = this.extractMeta(message);
     const raw = message.value?.toString() ?? '';
 
@@ -65,7 +78,7 @@ export class KafkaConsumerAdapter implements OnModuleInit, OnModuleDestroy {
     } catch {
       this.logger.warn('invalid json message, sending to dlq', { event: 'consumer.invalid_json', topic });
       await this.sendDlq(topic, message, 'INVALID_JSON');
-      await this.commit(topic, partition, message.offset);
+      await this.commit(consumer, topic, partition, message.offset);
       return;
     }
 
@@ -79,18 +92,19 @@ export class KafkaConsumerAdapter implements OnModuleInit, OnModuleDestroy {
           throw new AppException(ErrorCode.NOTIFICATION_INVALID_INPUT, { context: { topic } });
         }
       });
-      await this.commit(topic, partition, message.offset);
+      await this.commit(consumer, topic, partition, message.offset);
     } catch (err) {
       // Schema/business validation sai -> lỗi vĩnh viễn, đẩy DLQ rồi commit (không retry vô ích).
       if (err instanceof ZodError || err instanceof AppException) {
         const reason = err instanceof ZodError ? 'SCHEMA_INVALID' : err.code;
         this.logger.warn('invalid message, sending to dlq', { event: 'consumer.invalid_message', topic, reason });
         await this.sendDlq(topic, message, reason);
-        await this.commit(topic, partition, message.offset);
+        await this.commit(consumer, topic, partition, message.offset);
         return;
       }
       // Lỗi hạ tầng (DB/Kafka) -> không commit, Kafka sẽ redeliver.
       this.logger.error('consumer processing failed, will retry', err, { event: 'consumer.error', topic });
+      throw err;
     }
   }
 
@@ -116,9 +130,9 @@ export class KafkaConsumerAdapter implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async commit(topic: string, partition: number, offset: string): Promise<void> {
+  private async commit(consumer: Consumer, topic: string, partition: number, offset: string): Promise<void> {
     try {
-      await this.consumer?.commitOffsets([{ topic, partition, offset: (Number(offset) + 1).toString() }]);
+      await consumer.commitOffsets([{ topic, partition, offset: (BigInt(offset) + 1n).toString() }]);
     } catch (err) {
       this.logger.warn('commit offsets failed', { event: 'consumer.commit_failed', topic, partition, error: err });
     }

@@ -9,6 +9,7 @@ import { NotificationAudit } from '../../domain/entities/notification-audit.enti
 import { NotificationPreference } from '../../domain/entities/notification-preference.entity';
 import { ProcessedEvent } from '../../domain/entities/processed-event.entity';
 import { Template } from '../../domain/entities/template.entity';
+import { ShopRecipient } from '../../domain/entities/shop-recipient.entity';
 
 // DataSource dùng riêng cho TypeORM CLI (migration/seed). App runtime đi qua PersistenceModule
 // + AppConfigService (đã validate bằng envSchema). CLI không load Nest nên tự validate ở đây —
@@ -40,6 +41,7 @@ export const appDataSource = new DataSource({
     DeliveryOutbox,
     ProcessedEvent,
     NotificationAudit,
+    ShopRecipient,
   ],
   migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
   synchronize: false,
