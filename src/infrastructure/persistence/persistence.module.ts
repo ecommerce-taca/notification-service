@@ -7,6 +7,9 @@ import { NotificationAudit } from '../../domain/entities/notification-audit.enti
 import { NotificationPreference } from '../../domain/entities/notification-preference.entity';
 import { ProcessedEvent } from '../../domain/entities/processed-event.entity';
 import { Template } from '../../domain/entities/template.entity';
+import { ShopRecipient } from '../../domain/entities/shop-recipient.entity';
+import { ShopRecipientRepositoryPort } from '../../domain/ports/shop-recipient.repository.port';
+import { ShopRecipientTypeOrmRepository } from './repositories/shop-recipient.typeorm.repository';
 import { DeliveryAttemptRepositoryPort } from '../../domain/ports/delivery-attempt.repository.port';
 import { DeliveryOutboxRepositoryPort } from '../../domain/ports/delivery-outbox.repository.port';
 import { NotificationAuditRepositoryPort } from '../../domain/ports/notification-audit.repository.port';
@@ -31,6 +34,7 @@ const entities = [
   DeliveryOutbox,
   ProcessedEvent,
   NotificationAudit,
+  ShopRecipient,
 ];
 
 // Persistence là hạ tầng; business code chỉ inject port, không thấy Repository<T>/DataSource.
@@ -55,6 +59,7 @@ const entities = [
     TypeOrmModule.forFeature(entities),
   ],
   providers: [
+    { provide: ShopRecipientRepositoryPort, useClass: ShopRecipientTypeOrmRepository },
     { provide: NotificationRepositoryPort, useClass: NotificationTypeOrmRepository },
     { provide: TemplateRepositoryPort, useClass: TemplateTypeOrmRepository },
     { provide: PreferenceRepositoryPort, useClass: PreferenceTypeOrmRepository },
@@ -64,6 +69,7 @@ const entities = [
     { provide: NotificationAuditRepositoryPort, useClass: NotificationAuditTypeOrmRepository },
   ],
   exports: [
+    ShopRecipientRepositoryPort,
     NotificationRepositoryPort,
     TemplateRepositoryPort,
     PreferenceRepositoryPort,

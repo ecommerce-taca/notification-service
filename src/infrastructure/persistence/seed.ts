@@ -26,6 +26,11 @@ interface TemplateSeed {
 
 const TEMPLATE_SEEDS: TemplateSeed[] = [
   {
+    key: 'inventory-forecast-v1',
+    subject: 'Cảnh báo dự báo kho {{sku_id}}',
+    body: '{{reason_text}}',
+  },
+  {
     key: 'seller-bank-change-v1',
     subject: 'Cập nhật tài khoản ngân hàng người bán',
     body: 'Yêu cầu đổi tài khoản ngân hàng của bạn có trạng thái {{status}}. Nếu bạn không thực hiện yêu cầu này, hãy liên hệ hỗ trợ ngay.',

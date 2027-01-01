@@ -55,6 +55,10 @@ function setup() {
   const logger = {
     error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn(), log: jest.fn(),
   } as unknown as AppLogger;
+  const shopRecipients = {
+    upsertOwner: jest.fn().mockResolvedValue(undefined),
+    findOwner: jest.fn().mockResolvedValue('owner-1'),
+  };
 
   const consumer = new NotificationConsumer(
     notificationService,
@@ -65,11 +69,39 @@ function setup() {
     clock,
     config,
     logger,
+    shopRecipients,
   );
-  return { consumer, notificationService, processedEventRepository, deliveryService, logger };
+  return { consumer, notificationService, processedEventRepository, deliveryService, logger, shopRecipients };
 }
 
 describe('NotificationConsumer', () => {
+  it('projects shop owners and sends forecast alerts to the owner', async () => {
+    const { consumer, shopRecipients, notificationService } = setup();
+    await consumer.handleDomainEvent({
+      event_id: 'shop-event', schema_version: 1, event_type: 'shop.created',
+      occurred_at: '2026-09-01T00:00:00Z',
+      payload: { shop_id: 'shop-1', owner_user_id: 'owner-1', version: 1 },
+    }, {});
+    expect(shopRecipients.upsertOwner).toHaveBeenCalledWith('shop-1', 'owner-1', 1);
+    await consumer.handleDomainEvent({
+      event_id: 'forecast-event', schema_version: 1, event_type: 'inventory.forecast.alert_raised',
+      occurred_at: '2026-09-01T00:00:00Z',
+      payload: { shop_id: 'shop-1', sku_id: 'sku-1', reason_text: 'Sắp hết hàng' },
+    }, {});
+    expect(notificationService.save).toHaveBeenCalledWith(expect.objectContaining({
+      recipientUserId: 'owner-1', channel: Channel.IN_APP, referenceId: 'shop-1',
+    }));
+  });
+
+  it('retries forecast alerts when the shop owner is unknown', async () => {
+    const { consumer, shopRecipients, notificationService } = setup();
+    shopRecipients.findOwner.mockResolvedValue(null);
+    await expect(consumer.handleDomainEvent({
+      event_id: 'forecast-event', schema_version: 1, event_type: 'inventory.forecast.alert_raised',
+      occurred_at: '2026-09-01T00:00:00Z', payload: { shop_id: 'shop-1' },
+    }, {})).rejects.toThrow('Shop owner projection not yet available');
+    expect(notificationService.save).not.toHaveBeenCalled();
+  });
   it('should create notification, mark processed, and dispatch on command', async () => {
     const { consumer, notificationService, processedEventRepository, deliveryService } = setup();
 
